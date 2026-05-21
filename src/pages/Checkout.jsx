@@ -95,11 +95,22 @@ export default function Checkout() {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || 'Failed to place order');
+        let errMsg = 'Failed to place order';
+        try {
+          const errorData = await response.json();
+          errMsg = errorData.detail || errMsg;
+        } catch (e) {
+          errMsg = `Server Error (${response.status}): Could not place order.`;
+        }
+        throw new Error(errMsg);
       }
 
-      const createdOrder = await response.json();
+      let createdOrder;
+      try {
+        createdOrder = await response.json();
+      } catch (e) {
+        throw new Error('Failed to parse order success response.');
+      }
       setOrderSuccess(createdOrder);
       
       // Clear Cart Context

@@ -73,21 +73,21 @@ export default function RestaurantDashboard() {
     const identifyRestaurant = async () => {
       try {
         const response = await fetch('/api/restaurants');
-        if (response.ok) {
-          const list = await response.json();
-          // Find matching name (case-insensitive)
-          const matched = list.find(r => r.name.toLowerCase() === business.fullName.toLowerCase());
-          if (matched) {
-            setRestaurantId(matched.id);
-            setRestaurant(matched);
-          } else {
-            // Default fallback is ID 1
-            const defaultRes = list.find(r => r.id === 1);
-            setRestaurant(defaultRes);
-          }
+        if (!response.ok) throw new Error('Could not load restaurant database directory');
+        const list = await response.json();
+        // Find matching name (case-insensitive)
+        const matched = list.find(r => r.name.toLowerCase() === business.fullName.toLowerCase());
+        if (matched) {
+          setRestaurantId(matched.id);
+          setRestaurant(matched);
+        } else {
+          // Default fallback is ID 1
+          const defaultRes = list.find(r => r.id === 1);
+          setRestaurant(defaultRes);
         }
       } catch (err) {
         console.error("Failed to map restaurant name:", err);
+        triggerToast("Failed to initialize restaurant configuration: " + err.message, "error");
       }
     };
     identifyRestaurant();
@@ -658,9 +658,14 @@ export default function RestaurantDashboard() {
                               </button>
                             )}
 
-                            {order.status === 'Dispatched' && (
-                              <span className="text-[10px] font-bold text-slate-400">With courier rider</span>
-                            )}
+                             {order.status === 'Dispatched' && (
+                               <button 
+                                 onClick={() => updateOrderStatus(order.id, 'Delivered')}
+                                 className="px-3 py-1.5 bg-green-50 hover:bg-green-500 text-green-600 hover:text-white rounded-lg text-xs font-bold transition-all cursor-pointer"
+                               >
+                                 Mark as Delivered
+                               </button>
+                             )}
 
                             {order.status === 'Rejected' && (
                               <span className="text-[10px] font-bold text-red-400">Order rejected</span>

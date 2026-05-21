@@ -35,6 +35,8 @@ function ProtectedRoute({ children, allowedRole }) {
     localStorage.removeItem('authToken');
     localStorage.removeItem('userLoggedIn');
     localStorage.removeItem('registeredUser');
+    localStorage.removeItem('bitedash_cart');
+    localStorage.removeItem('bitedash_cart_restaurant');
     return <Navigate to="/login" replace />;
   }
 

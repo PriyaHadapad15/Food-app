@@ -102,7 +102,12 @@ export default function Register() {
       })
     })
       .then(async (res) => {
-        const data = await res.json();
+        let data;
+        try {
+          data = await res.json();
+        } catch (e) {
+          throw new Error(`Server connection error (${res.status}). Please try again later.`);
+        }
         if (!res.ok) {
           throw new Error(data.detail || 'Registration failed');
         }

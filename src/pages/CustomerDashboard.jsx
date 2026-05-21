@@ -10,12 +10,18 @@ import {
   ShoppingBag, 
   TrendingUp, 
   Filter,
-  ThumbsUp
+  ThumbsUp,
+  ClipboardCheck,
+  Flame,
+  Truck,
+  CheckCircle2,
+  Clock
 } from 'lucide-react';
+
 
 export default function CustomerDashboard() {
   const navigate = useNavigate();
-  const { setIsCartOpen, cartCount } = useCart();
+  const { setIsCartOpen, cartCount, clearCart } = useCart();
   
   // Fetch user data from localStorage
   const savedUser = localStorage.getItem('registeredUser');
@@ -26,6 +32,9 @@ export default function CustomerDashboard() {
   const [error, setError] = useState(null);
   const [selectedRestName, setSelectedRestName] = useState('');
   const [showNotification, setShowNotification] = useState(false);
+
+  // Active Order Tracking State
+  const [activeOrder, setActiveOrder] = useState(null);
 
   const fetchRestaurants = () => {
     setLoading(true);
@@ -48,13 +57,61 @@ export default function CustomerDashboard() {
       });
   };
 
+  // Fetch user's active orders
+  const fetchActiveOrder = () => {
+    if (!user || !user.email) return;
+    const token = localStorage.getItem('authToken');
+    if (!token) return;
+
+    fetch(`/api/orders?customer_email=${encodeURIComponent(user.email)}`, {
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    })
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error('Failed to fetch active orders');
+        }
+        return res.json();
+      })
+      .then((ordersList) => {
+        if (ordersList && ordersList.length > 0) {
+          // The API returns orders sorted by created_at descending.
+          // Get the newest order.
+          const newestOrder = ordersList[0];
+          // We consider it active if the status is not Delivered, Rejected, or Cancelled
+          const isCurrentActive = ['Pending', 'Accepted', 'Preparing', 'Ready', 'Dispatched'].includes(newestOrder.status);
+          if (isCurrentActive) {
+            setActiveOrder(newestOrder);
+          } else {
+            setActiveOrder(null);
+          }
+        } else {
+          setActiveOrder(null);
+        }
+      })
+      .catch((err) => {
+        console.error('Error polling active order status:', err);
+      });
+  };
+
   useEffect(() => {
     fetchRestaurants();
   }, []);
 
+  // Poll active order status
+  useEffect(() => {
+    fetchActiveOrder();
+    const interval = setInterval(fetchActiveOrder, 5000);
+    return () => clearInterval(interval);
+  }, [user?.email]);
+
   const handleLogout = () => {
     localStorage.removeItem('userLoggedIn');
     localStorage.removeItem('authToken');
+    localStorage.removeItem('bitedash_cart');
+    localStorage.removeItem('bitedash_cart_restaurant');
+    clearCart();
     navigate('/');
   };
 
@@ -176,44 +233,153 @@ export default function CustomerDashboard() {
           </div>
         </div>
 
-        {/* Mock Active Delivery Tracker */}
-        <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6">
-          <div className="flex justify-between items-center">
-            <h2 className="font-extrabold text-lg text-slate-900 flex items-center gap-2">
-              <ShoppingBag className="w-5 h-5 text-orange-500" />
-              <span>Active Order Status</span>
-            </h2>
-            <span className="text-xs font-bold text-orange-500 bg-orange-50 px-3 py-1 rounded-full border border-orange-100">
-              Estimated: 24 mins
-            </span>
+        {/* Active Delivery Tracker */}
+        {activeOrder && (
+          <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6 animate-fade-in">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pb-4 border-b border-slate-50">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-green-500 animate-ping"></span>
+                  <h2 className="font-extrabold text-lg text-slate-900 flex items-center gap-2">
+                    <ShoppingBag className="w-5 h-5 text-orange-500" />
+                    <span>Track Your Order</span>
+                  </h2>
+                  <span className="text-[11px] font-bold bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full">
+                    #BD-{activeOrder.id}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Ordering from <strong className="text-slate-800">{activeOrder.restaurant_name}</strong>
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="text-right">
+                  <p className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Total Price</p>
+                  <p className="text-sm font-bold text-slate-800">${activeOrder.total_price ? activeOrder.total_price.toFixed(2) : '0.00'}</p>
+                </div>
+                <div className="bg-orange-50 border border-orange-100 rounded-2xl px-4 py-2 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-orange-500 animate-pulse" />
+                  <div>
+                    <p className="text-[9px] uppercase tracking-wider font-extrabold text-orange-400">Estimate</p>
+                    <p className="text-xs font-bold text-orange-600">
+                      {activeOrder.status === 'Pending' || activeOrder.status === 'Accepted' ? '30-35 mins' :
+                       activeOrder.status === 'Preparing' ? '20-25 mins' :
+                       activeOrder.status === 'Ready' || activeOrder.status === 'Dispatched' ? '10-15 mins' :
+                       'Arrived'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Order Items Summary */}
+            <div className="bg-slate-50/50 rounded-2xl p-4 flex flex-wrap gap-2 items-center text-xs">
+              <span className="text-slate-400 font-extrabold uppercase tracking-wider text-[10px]">Items:</span>
+              {activeOrder.items && activeOrder.items.map((item, idx) => (
+                <span key={idx} className="bg-white border border-slate-100 px-2.5 py-1 rounded-xl font-semibold text-slate-700">
+                  {item.quantity}x <span className="text-slate-900">{item.name}</span>
+                </span>
+              ))}
+            </div>
+
+            {/* Timeline steps */}
+            <div className="relative pt-4 pb-2">
+              <div className="grid grid-cols-4 gap-2 relative z-10">
+                {/* Step 1: Placed */}
+                <div className="text-center space-y-2">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto shadow transition-all duration-500 ${
+                    ['Pending', 'Accepted', 'Preparing', 'Ready', 'Dispatched', 'Delivered'].includes(activeOrder.status)
+                      ? 'bg-gradient-to-tr from-orange-500 to-red-500 text-white shadow-orange-500/20'
+                      : 'bg-slate-100 text-slate-400'
+                  } ${activeOrder.status === 'Pending' || activeOrder.status === 'Accepted' ? 'ring-4 ring-orange-100 animate-pulse' : ''}`}>
+                    <ClipboardCheck className="w-5 h-5" />
+                  </div>
+                  <p className={`text-xs font-extrabold ${
+                    ['Pending', 'Accepted', 'Preparing', 'Ready', 'Dispatched', 'Delivered'].includes(activeOrder.status)
+                      ? 'text-slate-900'
+                      : 'text-slate-400'
+                  }`}>Placed</p>
+                  <p className="text-[9px] text-slate-400 font-semibold">
+                    {['Pending', 'Accepted', 'Preparing', 'Ready', 'Dispatched', 'Delivered'].includes(activeOrder.status) ? 'Confirmed' : 'Pending'}
+                  </p>
+                </div>
+
+                {/* Step 2: Preparing */}
+                <div className="text-center space-y-2">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto shadow transition-all duration-500 ${
+                    ['Preparing', 'Ready', 'Dispatched', 'Delivered'].includes(activeOrder.status)
+                      ? 'bg-gradient-to-tr from-orange-500 to-red-500 text-white shadow-orange-500/20'
+                      : 'bg-slate-100 text-slate-400'
+                  } ${activeOrder.status === 'Preparing' ? 'ring-4 ring-orange-100 animate-pulse' : ''}`}>
+                    <Flame className="w-5 h-5" />
+                  </div>
+                  <p className={`text-xs font-extrabold ${
+                    ['Preparing', 'Ready', 'Dispatched', 'Delivered'].includes(activeOrder.status)
+                      ? 'text-slate-900'
+                      : 'text-slate-400'
+                  }`}>Preparing</p>
+                  <p className="text-[9px] text-slate-400 font-semibold">
+                    {activeOrder.status === 'Preparing' ? 'In Kitchen' :
+                     ['Ready', 'Dispatched', 'Delivered'].includes(activeOrder.status) ? 'Completed' : 'Waiting'}
+                  </p>
+                </div>
+
+                {/* Step 3: Delivering */}
+                <div className="text-center space-y-2">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto shadow transition-all duration-500 ${
+                    ['Ready', 'Dispatched', 'Delivered'].includes(activeOrder.status)
+                      ? 'bg-gradient-to-tr from-orange-500 to-red-500 text-white shadow-orange-500/20'
+                      : 'bg-slate-100 text-slate-400'
+                  } ${activeOrder.status === 'Ready' || activeOrder.status === 'Dispatched' ? 'ring-4 ring-orange-100 animate-pulse' : ''}`}>
+                    <Truck className="w-5 h-5" />
+                  </div>
+                  <p className={`text-xs font-extrabold ${
+                    ['Ready', 'Dispatched', 'Delivered'].includes(activeOrder.status)
+                      ? 'text-slate-900'
+                      : 'text-slate-400'
+                  }`}>Delivering</p>
+                  <p className="text-[9px] text-slate-400 font-semibold">
+                    {activeOrder.status === 'Ready' ? 'Food Ready' :
+                     activeOrder.status === 'Dispatched' ? 'On the Way' :
+                     activeOrder.status === 'Delivered' ? 'Arrived' : 'Pending'}
+                  </p>
+                </div>
+
+                {/* Step 4: Delivered */}
+                <div className="text-center space-y-2">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto shadow transition-all duration-500 ${
+                    activeOrder.status === 'Delivered'
+                      ? 'bg-emerald-500 text-white shadow-emerald-500/20'
+                      : 'bg-slate-100 text-slate-400'
+                  }`}>
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                  <p className={`text-xs font-extrabold ${
+                    activeOrder.status === 'Delivered' ? 'text-emerald-600' : 'text-slate-400'
+                  }`}>Delivered</p>
+                  <p className="text-[9px] text-slate-400 font-semibold">
+                    {activeOrder.status === 'Delivered' ? 'Enjoy your food!' : 'Pending'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Progress Line Background */}
+              <div className="absolute top-[24px] left-[12.5%] right-[12.5%] h-1 bg-slate-100 -z-0 rounded-full">
+                {/* Dynamic colored overlay */}
+                <div 
+                  className="bg-gradient-to-r from-orange-500 to-red-500 h-full rounded-full transition-all duration-1000 ease-out"
+                  style={{
+                    width: 
+                      activeOrder.status === 'Pending' || activeOrder.status === 'Accepted' ? '0%' :
+                      activeOrder.status === 'Preparing' ? '33.33%' :
+                      activeOrder.status === 'Ready' || activeOrder.status === 'Dispatched' ? '66.66%' :
+                      activeOrder.status === 'Delivered' ? '100%' : '0%'
+                  }}
+                ></div>
+              </div>
+            </div>
           </div>
-
-          {/* Timeline steps */}
-          <div className="grid grid-cols-3 gap-4 relative">
-            <div className="text-center space-y-2 relative z-10">
-              <div className="w-10 h-10 rounded-full bg-orange-500 text-white flex items-center justify-center mx-auto shadow-lg shadow-orange-500/20 font-bold text-sm">✓</div>
-              <p className="text-xs font-bold text-slate-900">Order Placed</p>
-              <p className="text-[10px] text-slate-400 font-medium">10:42 PM</p>
-            </div>
-            
-            <div className="text-center space-y-2 relative z-10">
-              <div className="w-10 h-10 rounded-full bg-orange-500 text-white flex items-center justify-center mx-auto shadow-lg shadow-orange-500/20 font-bold text-sm animate-pulse">2</div>
-              <p className="text-xs font-bold text-slate-900">Kitchen Preparing</p>
-              <p className="text-[10px] text-slate-400 font-medium">In progress</p>
-            </div>
-
-            <div className="text-center space-y-2 relative z-10">
-              <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto font-bold text-sm">3</div>
-              <p className="text-xs font-bold text-slate-400">Out for Delivery</p>
-              <p className="text-[10px] text-slate-400 font-medium">Pending</p>
-            </div>
-
-            {/* Connecting lines */}
-            <div className="absolute top-5 left-[16.6%] right-[16.6%] h-1 bg-slate-100 -z-0">
-              <div className="bg-orange-500 h-full w-[50%] transition-all duration-1000"></div>
-            </div>
-          </div>
-        </div>
+        )}
 
         {/* Curated Recommendations List */}
         <div className="space-y-6">
